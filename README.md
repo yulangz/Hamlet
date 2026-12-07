@@ -27,3 +27,30 @@ systemctl --user enable --now hamlet-main-agent.service
 后续部署启动 Hub 和本机 Runner 时会自动执行初始化。服务每次从 Hub 的 `settings.json` 读取当前凭据，本机 Runner 尚未上线时会重试。空库会创建主 Agent 并投递首条角色提示，已有主 Agent 时会打开原会话。可用 `systemctl --user status hamlet-main-agent` 查看结果。
 
 托管会话沿用 Codex 默认指令。Hamlet 的协作约定写在 MCP 工具描述里，whoami、agent_create 和 doorbell_create 的描述还给出 Runner 内置协作指南 `hamlet-agent` 的本机路径，供 Agent 按需读取。Runner 还为监听脚本提供 doorbell Python SDK，脚本可通过 `from doorbell import ring` 导入上报函数。此仓库的 `doorbell ring` 命令供有 DOORBELL_URL 和 DOORBELL_TOKEN 的环境手动调试。
+
+## 自定义主助理
+
+调用方可把主提示词和自定义 MCP 服务放在自己的目录中，用 JSON 配置引用它们。路径相对于配置文件，服务的相对命令路径以其工作目录为基准。示例配置如下。
+
+```json
+{
+  "mainPrompt": "prompts/main.md",
+  "mcpServers": {
+    "reports": { "command": "./report-tools", "args": ["--stdio"] }
+  }
+}
+```
+
+首次创建主 Agent 前，将其工作目录设为 Codex 信任的项目，再启动。
+
+```sh
+node bin/hamlet.js start --profile ./profile.json --main-dir "$HAMLET_HOME/agents/main/ns-default"
+```
+
+`--main-dir` 指向 Hub 为该命名空间分配的真实主 Agent 工作目录。CLI 在这里生成项目级 `.codex/config.toml`，服务通过 MCP stdio 发布工具。已有手工配置时 CLI 会退出并指出文件。主提示词由 Hub 在首次创建时写入初始事件。重复启动打开同一会话。也可通过 `HAMLET_PROFILE` 和 `HAMLET_MAIN_DIRECTORY` 提供相同设置。
+
+```sh
+node bin/hamlet.js send --session "$SESSION_ID" --id "$EVENT_ID" < message.txt
+```
+
+`send` 从标准输入读取完整用户文本，以 `deliveryMode=queue` 投给目标会话。省略 `--session` 时打开主 Agent。投递同一事件重试时复用相同的 `--id`，已入队或已消费的事件会直接返回确认。Hub 报告状态不确定时命令失败并保留该事件编号。
