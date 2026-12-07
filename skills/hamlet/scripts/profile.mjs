@@ -14,9 +14,13 @@ export async function loadProfile(file) {
         const args = server.args ?? []
         if (typeof server.command !== 'string' || !server.command || !Array.isArray(args) ||
             !args.every(arg => typeof arg === 'string')) throw new Error('Expected a stdio MCP command and string arguments')
+        const envVars = server.envVars ?? []
+        if (!Array.isArray(envVars) || !envVars.every(name => typeof name === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name))) {
+            throw new Error('Expected environment variable names for MCP server ' + name)
+        }
         const cwd = resolve(root, server.cwd ?? '.')
         const command = server.command.includes('/') && !isAbsolute(server.command) ? resolve(cwd, server.command) : server.command
-        tools.push({ name, command, args, cwd })
+        tools.push({ name, command, args, cwd, envVars })
     }
     return { prompt, tools }
 }
@@ -28,8 +32,8 @@ export async function installProjectTools(directory, tools) {
     const file = join(folder, 'config.toml')
     const marker = '# Managed by Hamlet assistant profile\n'
     const quote = JSON.stringify
-    const content = marker + tools.map(({name, command, args, cwd}) =>
-        `[mcp_servers.${name}]\ncommand = ${quote(command)}\nargs = [${args.map(x => quote(x)).join(', ')}]\ncwd = ${quote(cwd)}\n`
+    const content = marker + tools.map(({name, command, args, cwd, envVars}) =>
+        `[mcp_servers.${name}]\ncommand = ${quote(command)}\nargs = [${args.map(x => quote(x)).join(', ')}]\ncwd = ${quote(cwd)}\nenv_vars = [${envVars.map(x => quote(x)).join(', ')}]\n`
     ).join('\n')
     let current
     try { current = await readFile(file, 'utf8') }

@@ -36,7 +36,7 @@ systemctl --user enable --now hamlet-main-agent.service
 {
   "mainPrompt": "prompts/main.md",
   "mcpServers": {
-    "reports": { "command": "./report-tools", "args": ["--stdio"] }
+    "reports": { "command": "./report-tools", "args": ["--stdio"], "envVars": ["REPORTS_HOME"] }
   }
 }
 ```

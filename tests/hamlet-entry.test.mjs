@@ -64,7 +64,7 @@ test('profile supplies initial prompt, project tools and retryable stdin input',
     const file = join(dir, 'profile.json')
     await writeFile(join(dir, 'prompt.md'), 'Example assistant')
     await writeFile(file, JSON.stringify({ mainPrompt: 'prompt.md', mcpServers: {
-        reports: { command: './server', args: ['--stdio'] }
+        reports: { command: './server', args: ['--stdio'], envVars: ['REPORTS_HOME'] }
     } }))
     const calls = []
     let accepted = false
@@ -92,6 +92,7 @@ test('profile supplies initial prompt, project tools and retryable stdin input',
     }
     await run(['start', '--profile', file, '--main-dir', dir])
     assert.match(await readFile(join(dir, '.codex/config.toml'), 'utf8'), /\[mcp_servers\.reports\]/)
+    assert.match(await readFile(join(dir, '.codex/config.toml'), 'utf8'), /env_vars = \["REPORTS_HOME"\]/)
     assert.deepEqual(calls.at(-1), ['/api/hamlet/main', {prompt: 'Example assistant'}])
     for (let i = 0; i < 2; i++) await run(['send', '--session', 'main', '--id', 'same'], 'first\nsecond')
     assert.deepEqual(calls.filter(([path]) => path.endsWith('/messages')), [
