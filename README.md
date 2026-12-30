@@ -57,6 +57,11 @@ node bin/hamlet.js send --session "$SESSION_ID" --id "$EVENT_ID" < message.txt
 
 ## 启动独立的 DeepSeek Harness 会话
 
+独立会话在配套 Web 的列表和聊天页顶部显示为 `DSH` 或 `Kimi Code`。启动命令会核对
+Hub 返回的会话类型。请打开命令输出的网址，发送消息时用该网址末尾的 ID 指定
+`--session`。省略会话 ID 的 `send` 仍发给主助手。在 Codex 会话中调用外部 CLI
+不会改变该会话的类型。
+
 先在目标 Runner 上配置配套仓库的 DSH ACP 支持。使用 Node.js 24.22.3 和
 `@deepseek-ai/dsh@0.4.0-rc.2`，将 `HAMLET_DSH_ACP_COMMAND` 设为
 `dsh` 可执行文件的绝对路径。使用 OpenAI 兼容的 DeepSeek 端点时，将

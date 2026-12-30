@@ -104,10 +104,14 @@ for (const agent of ['dsh', 'kimi']) {
     test(agent + ' launches only the requested remote workspace and reports runner refusal', async (t) => {
         const requests = []
         let failed = false
+        let flavor = agent
         const server = createServer(async (req, res) => {
             let body = ''
             for await (const chunk of req) body += chunk
-            requests.push([req.url, req.headers.authorization, JSON.parse(body)])
+            requests.push([req.url, req.headers.authorization, body ? JSON.parse(body) : null])
+            if (req.url === '/api/sessions/harness' && req.method === 'GET') {
+                return res.end(JSON.stringify({ session: { id: 'harness', metadata: { flavor } } }))
+            }
             if (req.url === '/api/auth') return res.end(JSON.stringify({ token: 'jwt' }))
             res.end(JSON.stringify(failed
                 ? { type: 'error', message: 'ACP server unavailable' }
@@ -127,10 +131,13 @@ for (const agent of ['dsh', 'kimi']) {
         assert.equal(result.stdout.trim(), url + '/sessions/harness')
         assert.deepEqual(requests, [
             ['/api/auth', undefined, { accessToken: 'owner' }],
-            ['/api/machines/m/spawn', 'Bearer jwt', { directory: '/path with spaces', agent, startingMode: 'remote' }]
+            ['/api/machines/m/spawn', 'Bearer jwt', { directory: '/path with spaces', agent, startingMode: 'remote' }],
+            ['/api/sessions/harness', 'Bearer jwt', null]
         ])
+        flavor = 'codex'
+        await assert.rejects(run(...args), new RegExp('Cannot confirm ' + agent + ' for session harness'))
         failed = true
         await assert.rejects(run(...args), /ACP server unavailable/)
-        assert.equal(requests.length, 4)
+        assert.equal(requests.length, 8)
     })
 }

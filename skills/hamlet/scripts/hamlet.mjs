@@ -70,7 +70,22 @@ async function main() {
         if (result.type !== 'success' || !result.sessionId) {
             throw new Error(result.message || 'Runner did not start a ' + command + ' session')
         }
-        console.log(url + '/sessions/' + encodeURIComponent(result.sessionId))
+        // Verify the session used by the Web header before advertising it.
+        const sid = encodeURIComponent(result.sessionId)
+        const failure = 'Cannot confirm ' + command + ' for session ' + sid + '. Check the session and Runner version before retrying.'
+        let session
+        try {
+            const response = await fetch(url + '/api/sessions/' + sid, {
+                headers: { Authorization: 'Bearer ' + token }
+            })
+            if (response.ok) session = (await response.json()).session
+        } catch (cause) {
+            throw new Error(failure, { cause })
+        }
+        if (session?.id !== result.sessionId || session.metadata?.flavor !== command) {
+            throw new Error(failure)
+        }
+        console.log(url + '/sessions/' + sid)
         return
     }
     const session = values.session ?? (await post('/api/hamlet/main', {
