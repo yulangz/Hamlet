@@ -17,7 +17,7 @@ async function main() {
     }
     const url = (process.env.HAMLET_API_URL || 'http://127.0.0.1:3006').replace(/\/$/, '')
     if (command === '--help' || command === 'help') {
-        console.log('hamlet start [--profile FILE --main-dir DIR] | send [--session ID] [--id KEY] < message.txt | status | hub | runner\nOpen the main assistant or check Hamlet Hub health.')
+        console.log('hamlet start [--profile FILE --main-dir DIR] | (dsh|kimi) --machine ID --directory DIR | send [--session ID] [--id KEY] < message.txt | status | hub | runner\nOpen the main assistant or check Hamlet Hub health.')
         return
     }
     if (command === 'status') {
@@ -26,11 +26,17 @@ async function main() {
         console.log(await response.text())
         return
     }
-    if (!['start', 'ui', 'send'].includes(command)) throw new Error('Unknown Hamlet command: ' + command)
-    const { values } = parseArgs({ args: process.argv.slice(3), options: {
+    const remote = command === 'dsh' || command === 'kimi'
+    if (!remote && !['start', 'ui', 'send'].includes(command)) throw new Error('Unknown Hamlet command: ' + command)
+    const { values } = parseArgs({ args: process.argv.slice(3), options: remote ? {
+        machine: { type: 'string' }, directory: { type: 'string' }
+    } : {
         profile: { type: 'string' }, 'main-dir': { type: 'string' }, session: { type: 'string' }, id: { type: 'string' }
     } })
-    const file = values.profile ?? process.env.HAMLET_PROFILE
+    if (remote && (!values.machine?.trim() || !values.directory?.trim())) {
+        throw new Error('Usage: hamlet ' + command + ' --machine ID --directory DIR')
+    }
+    const file = remote ? undefined : values.profile ?? process.env.HAMLET_PROFILE
     const profile = await loadProfile(file)
     if (file && !values.session) {
         const directory = values['main-dir'] ?? process.env.HAMLET_MAIN_DIRECTORY
@@ -55,6 +61,17 @@ async function main() {
         })
         if (!response.ok) throw new Error('Hamlet request failed: ' + response.status + ' ' + path)
         return response.json()
+    }
+    if (remote) {
+        // A standalone remote session must not initialize or customize the main assistant.
+        const result = await post('/api/machines/' + encodeURIComponent(values.machine) + '/spawn', {
+            directory: values.directory, agent: command, startingMode: 'remote'
+        })
+        if (result.type !== 'success' || !result.sessionId) {
+            throw new Error(result.message || 'Runner did not start a ' + command + ' session')
+        }
+        console.log(url + '/sessions/' + encodeURIComponent(result.sessionId))
+        return
     }
     const session = values.session ?? (await post('/api/hamlet/main', {
         timezone: process.env.HAMLET_USER_TIMEZONE || undefined, prompt: profile.prompt

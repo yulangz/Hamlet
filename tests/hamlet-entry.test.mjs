@@ -99,3 +99,38 @@ test('profile supplies initial prompt, project tools and retryable stdin input',
         ['/api/sessions/main/messages', {text: 'first\nsecond', localId: 'same', deliveryMode: 'queue'}]
     ])
 })
+
+for (const agent of ['dsh', 'kimi']) {
+    test(agent + ' launches only the requested remote workspace and reports runner refusal', async (t) => {
+        const requests = []
+        let failed = false
+        const server = createServer(async (req, res) => {
+            let body = ''
+            for await (const chunk of req) body += chunk
+            requests.push([req.url, req.headers.authorization, JSON.parse(body)])
+            if (req.url === '/api/auth') return res.end(JSON.stringify({ token: 'jwt' }))
+            res.end(JSON.stringify(failed
+                ? { type: 'error', message: 'ACP server unavailable' }
+                : { type: 'success', sessionId: 'harness' }))
+        })
+        server.listen(0, '127.0.0.1')
+        await once(server, 'listening')
+        t.after(() => server.close())
+        const url = 'http://127.0.0.1:' + server.address().port
+        const run = (...args) => promisify(execFile)(process.execPath, [
+            fileURLToPath(new URL('../bin/hamlet.js', import.meta.url)), agent, ...args
+        ], { env: { ...process.env, HAMLET_API_URL: url, CLI_API_TOKEN: 'owner', HAMLET_PROFILE: '/missing/profile.json' } })
+        await assert.rejects(run('--machine', 'm'), new RegExp('Usage: hamlet ' + agent))
+        assert.equal(requests.length, 0)
+        const args = ['--machine', 'm', '--directory', '/path with spaces']
+        const result = await run(...args)
+        assert.equal(result.stdout.trim(), url + '/sessions/harness')
+        assert.deepEqual(requests, [
+            ['/api/auth', undefined, { accessToken: 'owner' }],
+            ['/api/machines/m/spawn', 'Bearer jwt', { directory: '/path with spaces', agent, startingMode: 'remote' }]
+        ])
+        failed = true
+        await assert.rejects(run(...args), /ACP server unavailable/)
+        assert.equal(requests.length, 4)
+    })
+}
