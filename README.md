@@ -54,3 +54,45 @@ node bin/hamlet.js send --session "$SESSION_ID" --id "$EVENT_ID" < message.txt
 ```
 
 `send` 从标准输入读取完整用户文本，以 `deliveryMode=queue` 投给目标会话。省略 `--session` 时打开主 Agent。投递同一事件重试时复用相同的 `--id`，已入队或已消费的事件会直接返回确认。Hub 报告状态不确定时命令失败并保留该事件编号。
+
+## 启动独立的 DeepSeek Harness 会话
+
+独立会话在配套 Web 的列表和聊天页顶部显示为 `DSH` 或 `Kimi Code`。启动命令会核对
+Hub 返回的会话类型。请打开命令输出的网址，发送消息时用该网址末尾的 ID 指定
+`--session`。省略会话 ID 的 `send` 仍发给主助手。在 Codex 会话中调用外部 CLI
+不会改变该会话的类型。
+
+先在目标 Runner 上配置配套仓库的 DSH ACP 支持。使用 Node.js 24.22.3 和
+`@deepseek-ai/dsh@0.4.0-rc.2`，将 `HAMLET_DSH_ACP_COMMAND` 设为
+`dsh` 可执行文件的绝对路径。使用 OpenAI 兼容的 DeepSeek 端点时，将
+`HAMLET_DSH_ACP_CONFIG` 指向配套仓库的 `scripts/dev/dsh-openai.patch.yml`，
+并在 Runner 上设置 `DSH_ENDPOINT`、`DSH_MODEL` 和 `DSH_ENDPOINT_KEY`。
+端点需支持流式 Chat Completions 和工具调用。保持 `DSH_HOME` 和工作目录不变以便恢复。
+
+```sh
+node bin/hamlet.js dsh --machine "$MACHINE_ID" --directory "$REMOTE_WORKSPACE"
+# 从上一步输出的网页地址取会话 ID
+printf '%s\n' '读取 sample.txt 并把内容写入 copy.txt' |
+  node bin/hamlet.js send --session "$SESSION_ID" --id "$EVENT_ID"
+```
+
+`--directory` 指向该机器上的工作目录。命令通过 Hub 请求该 Runner 新建远程 DSH 会话，
+不会打开或替换 Codex 主助理，也不会载入主助理的 profile。返回地址表示 Runner 已接受启动，
+请在会话中查看工具结果和最终回复。新版 ACP 支持取消当前回合并继续发送，
+可通过网页重新打开保存的会话。旧版 `dsh-acp-demo` 只支持新建会话，不支持恢复。
+
+## 启动独立的 Kimi Code 会话
+
+在目标 Runner 上安装官方 `@moonshot-ai/kimi-code@2.12.0`，确保可从
+`PATH` 运行 `kimi acp`。模型使用该机 `KIMI_CODE_HOME/config.toml` 中的
+`default_model`。可按配套仓库的 Kimi Code 指南配置兼容 Chat Completions
+的自定义端点。接入 DeepSeek 时，工具运行在 Kimi Code 中，推理由 DeepSeek 提供。
+
+```sh
+node bin/hamlet.js kimi --machine "$MACHINE_ID" --directory "$REMOTE_WORKSPACE"
+printf '%s\n' '读取 sample.txt 并把内容写入 copy.txt' |
+  node bin/hamlet.js send --session "$SESSION_ID" --id "$EVENT_ID"
+```
+
+这两个命令同样只操作独立会话。取消当前回合后可继续发送。归档后通过网页重新打开时，
+Runner 使用原会话 ID 和工作目录恢复，恢复失败时不会自动创建新对话。
